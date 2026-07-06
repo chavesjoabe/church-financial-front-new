@@ -26,7 +26,8 @@ import {
   MenuItem,
   CircularProgress,
 } from '@mui/material';
-import { Check, Close, CheckCircle, Cancel, Edit } from '@mui/icons-material';
+import { Check, Close, CheckCircle, Cancel, Edit, DoNotDisturb, FilterList } from '@mui/icons-material';
+import { Layout } from '../components/Layout';
 import { BalanceService } from '../services/balanceService';
 import { Balance } from '../types';
 import { useAuth } from '../contexts/AuthContext';
@@ -68,7 +69,8 @@ interface EditFormData {
   description: string;
 }
 
-export default function ImportedPendingBalances() {
+export default function PendingBalancesNew() {
+  const [allBalances, setAllBalances] = useState<Balance[]>([]);
   const [balances, setBalances] = useState<Balance[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -81,6 +83,8 @@ export default function ImportedPendingBalances() {
     description: '',
   });
   const [saving, setSaving] = useState(false);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
   const { user } = useAuth();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -93,14 +97,37 @@ export default function ImportedPendingBalances() {
   const loadPendingBalances = async () => {
     setLoading(true);
     try {
-      const data = await BalanceService.getOfxImportPendingBalances();
-      setBalances(data);
+      const fetchedBalances = await BalanceService.getOfxImportPendingBalances();
+      setAllBalances(fetchedBalances);
+      setBalances(fetchedBalances);
       setSelectedIds([]);
     } catch (error) {
       console.error('Error loading pending balances:', error);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleFilterByDate = () => {
+    if (!startDate || !endDate) {
+      alert('Selecione a data inicial e final');
+      return;
+    }
+
+    const filteredBalances = allBalances.filter((balance) => {
+      const balanceDatePart = balance.balanceDate.split('T')[0];
+      return balanceDatePart >= startDate && balanceDatePart <= endDate;
+    });
+
+    setBalances(filteredBalances);
+    setSelectedIds([]);
+  };
+
+  const handleClearFilter = () => {
+    setStartDate('');
+    setEndDate('');
+    setBalances(allBalances);
+    setSelectedIds([]);
   };
 
   const handleApprove = async (id: string) => {
@@ -170,6 +197,24 @@ export default function ImportedPendingBalances() {
         alert('Lançamentos rejeitados com sucesso!');
       } catch (error) {
         alert('Erro ao rejeitar lançamentos em massa');
+        console.error(error);
+      }
+    }
+  };
+
+  const handleMarkAsNonOficialMassive = async () => {
+    if (selectedIds.length === 0) {
+      alert('Selecione pelo menos um lançamento');
+      return;
+    }
+
+    if (window.confirm(`Deseja marcar ${selectedIds.length} lançamento(s) como não oficial(is)?`)) {
+      try {
+        await BalanceService.markAsNonOficialMassive(selectedIds);
+        await loadPendingBalances();
+        alert('Lançamentos marcados como não oficiais com sucesso!');
+      } catch (error) {
+        alert('Erro ao marcar lançamentos como não oficiais');
         console.error(error);
       }
     }
@@ -250,6 +295,51 @@ export default function ImportedPendingBalances() {
           </Typography>
         )}
       </Box>
+
+      {/* Date Filter */}
+      <Paper sx={{ p: 2, mb: 3 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+          <FilterList color="primary" />
+          <Typography variant="subtitle2" color="text.secondary">
+            Filtrar por data:
+          </Typography>
+          <TextField
+            type="date"
+            label="Data Inicial"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+            size="small"
+            sx={{ minWidth: 150 }}
+          />
+          <TextField
+            type="date"
+            label="Data Final"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+            size="small"
+            sx={{ minWidth: 150 }}
+          />
+          <Button
+            variant="contained"
+            size="small"
+            onClick={handleFilterByDate}
+            disabled={!startDate || !endDate}
+          >
+            Filtrar
+          </Button>
+          {(startDate || endDate) && (
+            <Button
+              variant="outlined"
+              size="small"
+              onClick={handleClearFilter}
+            >
+              Limpar
+            </Button>
+          )}
+        </Box>
+      </Paper>
 
       {loading ? (
         <Typography>Carregando...</Typography>
@@ -367,7 +457,17 @@ export default function ImportedPendingBalances() {
           </TableContainer>
 
           {isAdmin && balances.length > 0 && (
-            <Box sx={{ mt: 3, display: 'flex', gap: 2, justifyContent: 'flex-end', flexDirection: isMobile ? 'column' : 'row' }}>
+            <Box sx={{ mt: 3, display: 'flex', gap: 2, justifyContent: 'flex-end', flexWrap: 'wrap', flexDirection: isMobile ? 'column' : 'row' }}>
+              <Button
+                variant="contained"
+                color="warning"
+                startIcon={<DoNotDisturb />}
+                onClick={handleMarkAsNonOficialMassive}
+                disabled={selectedIds.length === 0}
+                fullWidth={isMobile}
+              >
+                Marcar como Não Oficiais ({selectedIds.length})
+              </Button>
               <Button
                 variant="contained"
                 color="error"
@@ -438,7 +538,7 @@ export default function ImportedPendingBalances() {
                   onChange={(e) => handleEditFormChange('incomingType', e.target.value)}
                 >
                   {INCOMING_TYPE_OPTIONS.map((option) => (
-                    <MenuItem key={option.value} value={option.value} defaultValue="OFICIAL">
+                    <MenuItem key={option.value} value={option.value}>
                       {option.label}
                     </MenuItem>
                   ))}
@@ -455,7 +555,7 @@ export default function ImportedPendingBalances() {
                   onChange={(e) => handleEditFormChange('category', e.target.value)}
                 >
                   {OUTGOING_CATEGORY_OPTIONS.map((option) => (
-                    <MenuItem key={option.value} value={option.value} defaultValue="IMPORTAÇAO EXTRATO">
+                    <MenuItem key={option.value} value={option.value}>
                       {option.label}
                     </MenuItem>
                   ))}
@@ -470,7 +570,7 @@ export default function ImportedPendingBalances() {
                   onChange={(e) => handleEditFormChange('category', e.target.value)}
                 >
                   {INCOMING_CATEGORY_OPTIONS.map((option) => (
-                    <MenuItem key={option.value} value={option.value} defaultValue="IMPORTAÇAO EXTRATO">
+                    <MenuItem key={option.value} value={option.value}>
                       {option.label}
                     </MenuItem>
                   ))}
