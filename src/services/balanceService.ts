@@ -223,6 +223,21 @@ export class BalanceService {
     }
   }
 
+  public static async markAsNonOficialMassive(ids: string[]): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/api/balance/non-oficial/massive`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: BalanceService.getToken(),
+      },
+      body: JSON.stringify(ids),
+    });
+
+    if (!response.ok) {
+      throw new Error('Erro ao marcar lançamentos como não oficiais');
+    }
+  }
+
   public static async getDashboardData(): Promise<DashboardData> {
 
     const response = await fetch(`${API_BASE_URL}/api/balance/dashboard`, {
