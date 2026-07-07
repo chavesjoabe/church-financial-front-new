@@ -223,8 +223,8 @@ export class BalanceService {
     }
   }
 
-  public static async markAsNonOficialMassive(ids: string[]): Promise<void> {
-    const response = await fetch(`${API_BASE_URL}/api/balance/non-oficial/massive`, {
+  public static async updateIncomingTypeMassive(ids: string[], incomingType: 'OFICIAL' | 'NON_OFICIAL'): Promise<void> {
+    const response = await fetch(`${API_BASE_URL}/api/balance/incoming-type/massive?incomingType=${incomingType}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -234,7 +234,7 @@ export class BalanceService {
     });
 
     if (!response.ok) {
-      throw new Error('Erro ao marcar lançamentos como não oficiais');
+      throw new Error(`Erro ao atualizar lançamentos como ${incomingType === 'OFICIAL' ? 'Oficial' : 'Não Oficial'}`);
     }
   }
 
