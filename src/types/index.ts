@@ -86,6 +86,9 @@ export interface Balance {
   responsibleName?: string;
   status?: string;
   responsible?: string;
+  receiptFileName?: string | null;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
 }
 
 export interface Tax {

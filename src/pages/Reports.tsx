@@ -18,13 +18,15 @@ import {
   TableRow,
   Menu,
   MenuItem as MenuItemButton,
+  IconButton,
   Tabs,
   Tab,
 } from '@mui/material';
-import { Search, Download, PictureAsPdf, TableChart } from '@mui/icons-material';
+import { Search, Download, PictureAsPdf, TableChart, ReceiptLong } from '@mui/icons-material';
 import { BalanceService } from '../services/balanceService';
-import { ReportData, BalanceItem, NonOficialBalance } from '../types';
+import { Balance, ReportData, BalanceItem, NonOficialBalance } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { ReceiptDialog } from '../components/ReceiptDialog';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
@@ -37,8 +39,9 @@ export default function Relatorios() {
     type: 'accounting',
   });
   const [reportData, setReportData] = useState<ReportData | null>(null);
-  const [outgoingReportData, setOutgoingReportData] = useState<BalanceItem[] | null>(null);
+  const [outgoingReportData, setOutgoingReportData] = useState<Balance[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [receiptBalance, setReceiptBalance] = useState<Balance | null>(null);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [currentTab, setCurrentTab] = useState(0);
   const openMenu = Boolean(anchorEl);
@@ -58,7 +61,7 @@ export default function Relatorios() {
 
     try {
       if (filters.type === 'outgoing') {
-        const data = await BalanceService.extractReport<BalanceItem[]>(filters.startDate, filters.endDate, 'outgoing');
+        const data = await BalanceService.extractReport<Balance[]>(filters.startDate, filters.endDate, 'outgoing');
         setOutgoingReportData(data);
         setReportData(null);
       } else {
@@ -549,7 +552,7 @@ export default function Relatorios() {
     </>
   );
 
-  const renderOutgoingTable = (balances: BalanceItem[]) => (
+  const renderOutgoingTable = (balances: Balance[]) => (
     <>
       <Typography variant="h6" gutterBottom sx={{ mt: 3 }}>
         Lançamentos de Saída
@@ -567,11 +570,12 @@ export default function Relatorios() {
               <TableCell>Status</TableCell>
               <TableCell>Aprovado Por</TableCell>
               <TableCell>Data Aprovação</TableCell>
+              <TableCell align="center">Comprovante</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {balances.map((balance) => (
-              <TableRow key={balance.balanceId}>
+              <TableRow key={balance.id}>
                 <TableCell>{formatDate(balance.balanceDate)}</TableCell>
                 <TableCell>{balance.description}</TableCell>
                 <TableCell align="right" sx={{ fontWeight: 'bold', color: 'error.main' }}>
@@ -583,6 +587,19 @@ export default function Relatorios() {
                 <TableCell>{balance.status}</TableCell>
                 <TableCell>{balance.approvedBy || '-'}</TableCell>
                 <TableCell>{balance.approvedAt ? formatDate(balance.approvedAt) : '-'}</TableCell>
+                <TableCell align="center">
+                  {balance.receiptFileName ? (
+                    <IconButton
+                      size="small"
+                      onClick={() => setReceiptBalance(balance)}
+                      color="primary"
+                      sx={{ padding: { xs: '4px', sm: '8px' } }}
+                      title="Ver comprovante"
+                    >
+                      <ReceiptLong fontSize="small" />
+                    </IconButton>
+                  ) : '-'}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -803,6 +820,8 @@ export default function Relatorios() {
           </Paper>
         </>
       )}
+
+      <ReceiptDialog balance={receiptBalance} onClose={() => setReceiptBalance(null)} />
     </Box>
   );
 }

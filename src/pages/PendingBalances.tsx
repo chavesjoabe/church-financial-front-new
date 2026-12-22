@@ -14,14 +14,16 @@ import {
   useMediaQuery,
   Chip,
 } from '@mui/material';
-import { Check, Close } from '@mui/icons-material';
+import { Check, Close, ReceiptLong } from '@mui/icons-material';
 import { BalanceService } from '../services/balanceService';
 import { Balance } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { ReceiptDialog } from '../components/ReceiptDialog';
 
 export default function PendingBalances() {
   const [balances, setBalances] = useState<Balance[]>([]);
   const [loading, setLoading] = useState(false);
+  const [receiptBalance, setReceiptBalance] = useState<Balance | null>(null);
   const { user } = useAuth();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -153,6 +155,17 @@ export default function PendingBalances() {
                     </TableCell>
                     <TableCell align="center">
                       <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center' }}>
+                        {balance.receiptFileName && (
+                          <IconButton
+                            size="small"
+                            onClick={() => setReceiptBalance(balance)}
+                            color="primary"
+                            sx={{ padding: { xs: '4px', sm: '8px' } }}
+                            title="Ver comprovante"
+                          >
+                            <ReceiptLong fontSize="small" />
+                          </IconButton>
+                        )}
                         <IconButton
                           size="small"
                           onClick={() => handleApprove(balance.id)}
@@ -181,6 +194,8 @@ export default function PendingBalances() {
           </Table>
         </TableContainer>
       )}
+
+      <ReceiptDialog balance={receiptBalance} onClose={() => setReceiptBalance(null)} />
     </Box>
   );
 }
