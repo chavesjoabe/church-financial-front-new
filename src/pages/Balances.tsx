@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Button,
@@ -30,10 +30,12 @@ import {
   useMediaQuery,
   Grid,
 } from '@mui/material';
-import { Add, Delete, Check, Search } from '@mui/icons-material';
+import { Add, Delete, Check, Search, ReceiptLong, PhotoCamera } from '@mui/icons-material';
 import { BalanceService } from '../services/balanceService';
 import { Balance } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { ReceiptDialog } from '../components/ReceiptDialog';
+import { compressImage } from '../utils/compressImage';
 
 export default function Balances() {
   const [balances, setBalances] = useState<Balance[]>([]);
@@ -42,6 +44,12 @@ export default function Balances() {
   const [loading, setLoading] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [error, setError] = useState('');
+  const [receiptBalance, setReceiptBalance] = useState<Balance | null>(null);
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [processingReceipt, setProcessingReceipt] = useState(false);
+  // Identifies the latest selection, so a slow image can't be attached after the form changed.
+  const receiptSelection = useRef(0);
   const { user } = useAuth();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
@@ -61,6 +69,45 @@ export default function Balances() {
     incomingType: "OFICIAL",
     paymentMethod: '',
   });
+
+  useEffect(() => {
+    if (!receipt) {
+      setReceiptPreview(null);
+      return;
+    }
+
+    const url = URL.createObjectURL(receipt);
+    setReceiptPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [receipt]);
+
+  const clearReceipt = () => {
+    receiptSelection.current += 1;
+    setReceipt(null);
+    setProcessingReceipt(false);
+  };
+
+  const handleReceiptChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = ''; // allows selecting the same file again
+    if (!file) return;
+
+    clearReceipt();
+    const selection = receiptSelection.current;
+    setProcessingReceipt(true);
+    setError('');
+
+    try {
+      const compressed = await compressImage(file);
+      if (selection === receiptSelection.current) setReceipt(compressed);
+    } catch {
+      if (selection === receiptSelection.current) {
+        setError('Não foi possível ler a imagem. Use uma foto JPEG, PNG ou WebP');
+      }
+    } finally {
+      if (selection === receiptSelection.current) setProcessingReceipt(false);
+    }
+  };
 
   const handleSearch = async () => {
     if (!filters.startDate || !filters.endDate) {
@@ -106,6 +153,7 @@ export default function Balances() {
         incomingType: 'OFICIAL'
       });
     }
+    clearReceipt();
     setOpen(true);
     setError('');
   };
@@ -113,9 +161,11 @@ export default function Balances() {
   const handleClose = () => {
     setOpen(false);
     setEditingId(null);
+    clearReceipt();
   };
 
   const handleTypeChange = (newType: 'INCOMING' | 'OUTGOING') => {
+    clearReceipt();
     setFormData({
       ...formData,
       type: newType,
@@ -133,6 +183,11 @@ export default function Balances() {
 
     if (formData.type === 'INCOMING' && !formData.paymentMethod) {
       setError('Forma de pagamento é obrigatória para entradas');
+      return;
+    }
+
+    if (!editingId && formData.type === 'OUTGOING' && !receipt) {
+      setError('Comprovante é obrigatório para saídas');
       return;
     }
 
@@ -160,7 +215,7 @@ export default function Balances() {
         await BalanceService.create({
           ...balanceData,
           createdBy: user?.document || 'Sistema',
-        } as Omit<Balance, 'id' | 'createdAt'>);
+        } as Omit<Balance, 'id' | 'createdAt'>, receipt);
       }
 
       // Refresh the list if filters are set
@@ -378,6 +433,17 @@ export default function Balances() {
                   </TableCell>
                   <TableCell align="center">
                     <Box sx={{ display: 'flex', gap: 0.5, justifyContent: 'center' }}>
+                      {balance.receiptFileName && (
+                        <IconButton
+                          size="small"
+                          onClick={() => setReceiptBalance(balance)}
+                          color="primary"
+                          sx={{ padding: { xs: '4px', sm: '8px' } }}
+                          title="Ver comprovante"
+                        >
+                          <ReceiptLong fontSize="small" />
+                        </IconButton>
+                      )}
                       <IconButton
                         size="small"
                         onClick={() => handleApprove(balance.id)}
@@ -510,6 +576,43 @@ export default function Balances() {
               />
             </>
           )}
+
+          {!editingId && formData.type === 'OUTGOING' && (
+            <Box sx={{ mt: 1 }}>
+              <Typography variant="body2" color="text.secondary" gutterBottom>
+                Comprovante (obrigatório)
+              </Typography>
+              {receiptPreview && (
+                <Box
+                  component="img"
+                  src={receiptPreview}
+                  alt="Pré-visualização do comprovante"
+                  sx={{ display: 'block', maxWidth: '100%', maxHeight: 240, mb: 1, borderRadius: 1 }}
+                />
+              )}
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Button
+                  component="label"
+                  variant="outlined"
+                  startIcon={<PhotoCamera />}
+                  disabled={processingReceipt || loading}
+                >
+                  {processingReceipt ? 'Processando...' : receipt ? 'Trocar foto' : 'Adicionar foto'}
+                  <input
+                    type="file"
+                    hidden
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleReceiptChange}
+                  />
+                </Button>
+                {receipt && (
+                  <Button color="error" onClick={clearReceipt} disabled={loading}>
+                    Remover
+                  </Button>
+                )}
+              </Box>
+            </Box>
+          )}
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2, flexDirection: isMobile ? 'column' : 'row', gap: 1 }}>
           <Button
@@ -522,7 +625,7 @@ export default function Balances() {
           <Button
             onClick={handleSubmit}
             variant="contained"
-            disabled={loading}
+            disabled={loading || processingReceipt}
             fullWidth={isMobile}
             sx={{ order: isMobile ? 1 : 2 }}
           >
@@ -530,6 +633,8 @@ export default function Balances() {
           </Button>
         </DialogActions>
       </Dialog>
+
+      <ReceiptDialog balance={receiptBalance} onClose={() => setReceiptBalance(null)} />
     </Box>
   );
 }

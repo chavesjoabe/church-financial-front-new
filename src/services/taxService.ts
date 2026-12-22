@@ -1,12 +1,13 @@
 import { Tax } from '../types';
 import { API_BASE_URL } from '../config/api';
+import { apiFetch } from './apiFetch';
 
 export class TaxService {
   public static getToken() {
     return sessionStorage.getItem("token")
   }
   public static async getAll(): Promise<Tax> {
-    const response = await fetch(`${API_BASE_URL}/api/tax/all`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/tax/all`, {
       headers: {
         'Content-Type': 'application/json',
         Authorization: this.getToken(),
@@ -21,7 +22,7 @@ export class TaxService {
   }
 
   public static async create(tax: Omit<Tax, 'id' | 'createdAt' | 'updatedAt'>): Promise<Tax> {
-    const response = await fetch(`${API_BASE_URL}/api/tax/create`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/tax/create`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -38,7 +39,7 @@ export class TaxService {
   }
 
   public static async update(id: string, tax: Partial<Tax>): Promise<Tax> {
-    const response = await fetch(`${API_BASE_URL}/api/tax/update/${id}`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/tax/update/${id}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
